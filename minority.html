@@ -247,6 +247,16 @@ KEYS.forEach(k=>{
   if(!fl.has(lang)) fl.set(lang,{lang,count:0,color:FAM_COLOR[fam]||hsl(0,0,58)});
   fl.get(lang).count++;
 });
+// 补入只在“其他语言”里出现的语种，保证斜线/圆点在具体语言模式下有正常颜色
+KEYS.forEach(k=>{
+  (RECS[k][6]||[]).forEach(od=>{
+    const lang=od[0], fam=od[1];
+    if(!langMap.has(lang)) langMap.set(lang,{lang,fam,count:0,color:FAM_COLOR[fam]||hsl(0,0,58)});
+    if(!famLangs.has(fam)) famLangs.set(fam,new Map());
+    const fl=famLangs.get(fam);
+    if(!fl.has(lang)) fl.set(lang,{lang,count:0,color:FAM_COLOR[fam]||hsl(0,0,58)});
+  });
+});
 famLangs.forEach((m,fam)=>{
   const b=FAM_BASE[fam]||[0,0,58];
   const arr=[...m.values()].sort((a,b2)=>b2.count-a.count);
@@ -257,7 +267,7 @@ famLangs.forEach((m,fam)=>{
   });
 });
 const topList = [...famMap.values()].sort((a,b)=>b.count-a.count);
-const langList = [...langMap.values()].sort((a,b)=>b.count-a.count);
+const langList = [...langMap.values()].filter(x=>x.count>0).sort((a,b)=>b.count-a.count);
 const ALL_LANGS = new Set();
 KEYS.forEach(k=>{ const r=RECS[k]; if(r[5]) ALL_LANGS.add(r[5][0]); r[6].forEach(x=>ALL_LANGS.add(x[0])); });
 const COVER_KEYS = KEYS.filter(k=>!!RECS[k][5]);
@@ -484,7 +494,9 @@ function patId(color, kind){
       d2:[[7.3,2.7,1.25],[2.7,7.3,1.25]],
       d3:[[5,2.5,1.25],[5,7.5,1.25]],
       d4:[[2.5,5,1.25],[7.5,5,1.25]],
-      d5:[[2.5,2.5,1.1],[7.5,2.5,1.1],[2.5,7.5,1.1],[7.5,7.5,1.1]]
+      d5:[[2.5,2.5,1.1],[7.5,2.5,1.1],[2.5,7.5,1.1],[7.5,7.5,1.1]],
+      d6:[[5,1.6,1.0],[1.6,5,1.0],[8.4,5,1.0],[5,8.4,1.0]],
+      d7:[[1.7,1.7,0.95],[8.3,1.7,0.95],[1.7,8.3,0.95],[8.3,8.3,0.95]]
     }[kind] || [[5,5,1.45]];
     dots.forEach(([cx,cy,r])=>{
       const c=document.createElementNS(NS,'circle');
@@ -531,7 +543,7 @@ function rebuildTextures(){
     }
     // 第三方言起：全部用圆点，多个圆点用不同偏移叠色，保证所有“其他方言”都有标记
     for(let oi=1; oi<oth.length; oi++){
-      const kind = 'd' + Math.min(5, oi-1);
+      const kind = 'd' + Math.min(7, oi-1);
       const p=document.createElementNS(NS,'path');
       p.setAttribute('d', d);
       p.setAttribute('fill', 'url(#'+patId(colorOfChain(oth[oi],state.mode),kind)+')');
@@ -840,7 +852,8 @@ function legendData(){
   const secs=[];
   const fkeys=FAM_ORDER.filter(f=>famLangs.has(f));
   fkeys.forEach(fam=>{
-    const arr=[...famLangs.get(fam).values()].sort((a,b)=>b.count-a.count);
+    const arr=[...famLangs.get(fam).values()].filter(x=>x.count>0).sort((a,b)=>b.count-a.count);
+    if(!arr.length) return;
     secs.push({head:{top:fam,color:FAM_COLOR[fam],count:arr.reduce((s,x)=>s+x.count,0)}, items: arr.map(x=>({cat:x.lang,label:x.lang,color:x.color,count:x.count}))});
   });
   return secs;
@@ -868,7 +881,7 @@ function renderLegend(){
     html+='</div></div>';
   });
   html+='</div>';
-  html+='<div class="legend-note"><span><span class="ringmark" style="background:'+FAM_COLOR['藏缅语族']+'"></span>面色＝该县主要语族/语言</span><span><span class="hatchmark"></span>斜线＝县内第二种语言</span><span><span class="dotmark"></span>圆点＝第三至第五种语言</span><span><span class="dashmark"></span>虚线边＝多语言县</span><span style="background:'+NEUTRAL_HUI+';width:12px;height:9px;display:inline-block;border:1px solid #bfb6a6"></span> 浅灰＝回族（汉语）或未列入；C 级自治区基线颜色较淡</div>';
+  html+='<div class="legend-note"><span><span class="ringmark" style="background:'+FAM_COLOR['藏缅语族']+'"></span>面色＝该县主要语族/语言</span><span><span class="hatchmark"></span>斜线＝县内第二种语言</span><span><span class="dotmark"></span>圆点＝第三语言及以后</span><span><span class="dashmark"></span>虚线边＝多语言县</span><span style="background:'+NEUTRAL_HUI+';width:12px;height:9px;display:inline-block;border:1px solid #bfb6a6"></span> 浅灰＝回族（汉语）或未列入；C 级自治区基线颜色较淡</div>';
   legendEl.innerHTML=html;
 }
 legendEl.addEventListener('click', function(e){
