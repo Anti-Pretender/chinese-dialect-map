@@ -137,12 +137,19 @@ body{background:#E9E3D7;color:var(--ink);font-family:var(--sans);-webkit-font-sm
 .p-share-st{margin-top:2px;font-size:11px;color:var(--muted)}
 .p-share-sum{margin-top:4px;font-size:12.5px;line-height:1.65;color:var(--ink)}
 .p-share-flag{margin-top:5px;padding:4px 6px;background:#fff7e6;border:1px solid #f0d59a;font-size:11px;line-height:1.5;color:#7a5a20}
-.p-share-list{margin-top:5px;border-top:1px solid var(--rule)}
-.p-share-row{display:grid;grid-template-columns:minmax(90px,1.3fr) auto;gap:2px 8px;padding:4px 0;border-bottom:1px solid rgba(0,0,0,.05);font-size:11.5px}
-.p-share-d{color:var(--ink);line-height:1.5}
-.p-share-v{font-weight:600;white-space:nowrap;text-align:right}
-.p-share-m{grid-column:1/-1;color:var(--muted);font-size:10.5px;line-height:1.45}
-.p-share-src{margin-top:6px;font-size:10.5px;color:var(--muted);line-height:1.5}
+.p-share-bars{margin-top:8px;padding:10px 12px 6px;background:#F7F3EA;border:1px solid var(--rule)}
+.p-share-row{margin:0 0 8px}
+.p-share-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:3px}
+.p-share-d{font-size:11.5px;color:var(--ink);display:flex;align-items:center;gap:6px;min-width:0;line-height:1.45}
+.p-share-d i{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.p-share-v{font-size:11.5px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.p-share-track{height:7px;background:#E8E1D3;overflow:hidden;border-radius:1px}
+.p-share-fill{display:block;height:100%;min-width:2px;border-radius:1px}
+.p-share-m{color:var(--muted);font-size:10px;line-height:1.45;margin-top:2px}
+.p-share-trow{display:grid;grid-template-columns:minmax(90px,1fr) auto;gap:2px 8px;padding:5px 0;border-top:1px dashed rgba(0,0,0,.09);font-size:11.5px}
+.p-share-tv{font-size:11px;color:var(--ink);text-align:right;line-height:1.5}
+.p-share-trow .p-share-m{grid-column:1/-1}
+.p-share-src{margin-top:5px;font-size:10.5px;color:var(--muted);line-height:1.5}
 @media(max-width:640px){#mapSvg{height:470px}}
 </style>
 </head>
@@ -776,7 +783,6 @@ svg.addEventListener('click', e => {
       return;
     }
   }
-  if(state.locked){ clearAll(); }
 });
 
 /* ================= 提示气泡 ================= */
@@ -921,25 +927,85 @@ function showOverview(){
 function escHtml(s){
   return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 }
+function dialectColor(name){
+  const n = String(name||'');
+  if(n.indexOf('其他')===0 || n.indexOf('少数民族')>=0) return '#8E887C';
+  const rules = [
+    ['北京官话','北京官话'],['东北官话','东北官话'],['冀鲁官话','冀鲁官话'],['胶辽官话','胶辽官话'],
+    ['中原官话','中原官话'],['兰银官话','兰银官话'],['西南官话','西南官话'],['江淮官话','江淮官话'],
+    ['晋语','晋语'],['吴语','吴语'],['赣语','赣语'],['湘语','湘语'],['徽语','徽语'],
+    ['客家话','客家话'],['涯话','客家话'],['惠阳话','客家话'],['粤语','粤语'],
+    ['闽语','闽语'],['闽南话','闽语'],['潮汕话','闽语'],['福佬话','闽语'],['学佬话','闽语'],['雷州话','闽语'],['鹤话','闽语'],
+    ['平话','平话'],['土话','土话'],['军话','军话'],['迈话','迈话'],['儋州话','儋州话'],
+    ['长流土话','长流土话'],['疍家话','疍家话'],['乡话','乡话'],
+    ['壮语','少数民族语言'],['瑶语','少数民族语言'],['标话','少数民族语言'],['黎语','少数民族语言'],['苗语','少数民族语言'],['侗语','少数民族语言']
+  ];
+  for(let i=0;i<rules.length;i++){
+    if(n.indexOf(rules[i][0])>=0){
+      const t=topMap.get(rules[i][1]);
+      return t ? t.color : '#8E887C';
+    }
+  }
+  return '#8E887C';
+}
+function fmtPct(p){
+  const n = Math.round(p*100)/100;
+  return (Math.abs(n-Math.round(n))<1e-9 ? String(Math.round(n)) : String(n)) + '%';
+}
 function shareHTML(sh){
   if(!sh) return '';
   let h = '<div class="p-share"><div class="p-share-hd"><span class="p-share-title">各方言人口占比</span><span class="p-share-badge">证据 '+(escHtml(sh.gr)||'—')+'</span></div>';
   h += '<div class="p-share-st">'+escHtml(sh.st||'')+'</div>';
-  if(sh.sm) h += '<div class="p-share-sum">'+escHtml(sh.sm)+'</div>';
   if(sh.fl) h += '<div class="p-share-flag">口径提示：'+escHtml(sh.fl)+'</div>';
-  if(sh.d && sh.d.length){
-    const max=8;
-    h += '<div class="p-share-list">';
-    sh.d.slice(0,max).forEach(d=>{
-      const val = (d[1]!=null && d[1]!=='') ? (Number(d[1]).toString()+'%') : (d[2]||'—');
-      const meta = [d[4],d[5],d[3]].filter(Boolean).join(' · ');
-      h += '<div class="p-share-row"><span class="p-share-d">'+escHtml(d[0])+'</span><span class="p-share-v">'+escHtml(val)+'</span><span class="p-share-m">'+escHtml(meta)+'</span></div>';
+
+  const raw = (sh.d || []).filter(d=>d && d[0]);
+  const num=[], txt=[], seen={};
+  raw.forEach(d=>{
+    const isNum = d[1]!=null && d[1]!=='' && isFinite(Number(d[1]));
+    const key = (isNum ? 'n:'+Number(d[1]) : 't:'+(d[2]||'')) + '|' + d[0];
+    if(seen[key]) return;
+    seen[key]=1;
+    if(isNum) num.push(d); else txt.push(d);
+  });
+  const numNames={};
+  num.forEach(d=>{ numNames[d[0]]=1; });
+  const txtSeen={}, txt2=[];
+  txt.forEach(d=>{ if(numNames[d[0]] || txtSeen[d[0]]) return; txtSeen[d[0]]=1; txt2.push(d); });
+
+  if(num.length || txt2.length){
+    const allRows = num.concat(txt2);
+    const metaOf = d => [d[4],d[5],d[3]].filter(Boolean).join(' · ');
+    const uniqMeta={};
+    allRows.forEach(d=>{ const m=metaOf(d); if(m) uniqMeta[m]=1; });
+    const showRowMeta = Object.keys(uniqMeta).length > 1;
+    h += '<div class="p-share-bars">';
+    const max = 8;
+    num.slice(0,max).forEach(d=>{
+      const pct = Math.max(0, Math.min(100, Number(d[1])||0));
+      const color = dialectColor(d[0]);
+      h += '<div class="p-share-row">'
+        + '<div class="p-share-top"><span class="p-share-d"><i style="background:'+color+'"></i>'+escHtml(d[0])+'</span><span class="p-share-v">'+escHtml(fmtPct(pct))+'</span></div>'
+        + '<div class="p-share-track"><span class="p-share-fill" style="width:'+pct+'%;background:'+color+'"></span></div>'
+        + (showRowMeta ? '<div class="p-share-m">'+escHtml(metaOf(d))+'</div>' : '')
+        + '</div>';
     });
-    if(sh.d.length>max) h += '<div class="p-note">另有 '+(sh.d.length-max)+' 条口径明细，见台账「03_已核定占比明细」。</div>';
+    txt2.slice(0,max).forEach(d=>{
+      const color = dialectColor(d[0]);
+      h += '<div class="p-share-trow"><span class="p-share-d"><i style="background:'+color+'"></i>'+escHtml(d[0])+'</span><span class="p-share-tv">'+escHtml(d[2]||'—')+'</span>'
+        + (showRowMeta ? '<div class="p-share-m">'+escHtml(metaOf(d))+'</div>' : '')
+        + '</div>';
+    });
+    if(num.length + txt2.length > max) h += '<div class="p-note">另有 '+(num.length+txt2.length-max)+' 条口径明细，见台账「03_已核定占比明细」。</div>';
     h += '</div>';
   } else if(sh.st && sh.st.indexOf('无公开')===0){
+    if(sh.sm) h += '<div class="p-share-sum">'+escHtml(sh.sm)+'</div>';
     h += '<div class="p-note">本轮公开检索未获县级分方言占比；补证任务见台账「04_401县核验任务包」。</div>';
+  } else if(sh.sm){
+    h += '<div class="p-share-sum">'+escHtml(sh.sm)+'</div>';
   }
+  const srcIds=[];
+  raw.forEach(d=>{ if(d[4] && srcIds.indexOf(d[4])<0) srcIds.push(d[4]); });
+  if(srcIds.length) h += '<div class="p-share-src">来源：'+escHtml(srcIds.join('、'))+'</div>';
   if(sh.ba && sh.ba!=='—') h += '<div class="p-share-src">依据：'+escHtml(sh.ba)+(sh.yr?' · '+escHtml(sh.yr):'')+'</div>';
   h += '</div>';
   return h;
