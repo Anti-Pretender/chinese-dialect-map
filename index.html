@@ -1165,32 +1165,14 @@ topList.forEach(t=>{
   });
 });
 function closeSugs(){ sugsEl.classList.remove('on'); sugsEl.innerHTML=''; sugItems=[]; }
-searchInput.addEventListener('input', function(){
-  const q = searchInput.value.trim();
-  if(!q){ closeSugs(); return; }
-  const res = [];
-  KEYS.forEach(k=>{
-    if(res.length >= 7) return;
-    if(RECS[k][0].indexOf(q) >= 0){
-      res.push({type:'county', key:k, label:RECS[k][0], sub:RECS[k][1], color: colorOfChain(RECS[k][5], state.mode)});
-    }
-  });
-  CAT_INDEX.forEach(it=>{
-    if(res.length >= 12) return;
-    if(it.label.indexOf(q) >= 0 || it.cat.indexOf(q) >= 0) res.push({type:'cat', ...it});
-  });
-  sugItems = res;
-  if(!res.length){ sugsEl.innerHTML = '<div class="sug" style="cursor:default;color:#9a9180">没有匹配的县区或方言片</div>'; sugsEl.classList.add('on'); return; }
-  sugsEl.innerHTML = res.map((it,i)=>{
-    if(it.type==='county') return '<div class="sug" data-i="'+i+'"><i style="background:'+it.color+'"></i>'+it.label+'<em>'+it.sub+'</em></div>';
-    return '<div class="sug" data-i="'+i+'"><i style="background:'+it.color+';border-radius:50%"></i>'+it.label+'<em>'+it.sub+'</em></div>';
-  }).join('');
-  sugsEl.classList.add('on');
-});
-sugsEl.addEventListener('click', function(e){
-  const el = e.target.closest('.sug');
-  if(!el || !el.getAttribute('data-i')) return;
-  const it = sugItems[+el.getAttribute('data-i')];
+let lastCountyMatches=[];
+function searchRank(name,q){
+  if(name===q) return 0;
+  if(name.indexOf(q)===0) return 1;
+  if(name.endsWith(q)) return 2;
+  return 3;
+}
+function selectSearchItem(it){
   if(!it) return;
   if(it.type==='county'){
     state.selected = it.key; state.locked = true;
@@ -1205,11 +1187,69 @@ sugsEl.addEventListener('click', function(e){
   }
   searchInput.value = '';
   closeSugs();
+}
+function showSearchResults(q, list){
+  state.filter = null; state.selected = null; state.locked = false;
+  let html = '<div class="p-title">搜索「'+escHtml(q)+'」</div>';
+  html += '<div class="p-sub">共 '+list.length+' 个县区名称匹配，点击县区查看详情：</div><div class="chips">';
+  list.forEach(it=>{ html += countyChip(it.key); });
+  html += '</div>';
+  panelEl.innerHTML = html;
+  updateSelection();
+}
+searchInput.addEventListener('input', function(){
+  const q = searchInput.value.trim();
+  if(!q){ closeSugs(); return; }
+  const matches = [];
+  KEYS.forEach((k, idx)=>{
+    const name = RECS[k][0];
+    if(name.indexOf(q) >= 0) matches.push({type:'county', key:k, label:name, sub:RECS[k][1], color: colorOfChain(RECS[k][5], state.mode), _idx:idx, _rank:searchRank(name,q)});
+  });
+  matches.sort((a,b)=> a._rank-b._rank || a.label.length-b.label.length || a._idx-b._idx);
+  lastCountyMatches = matches;
+  const shown = matches.slice(0, 80);
+  const cats = [];
+  CAT_INDEX.forEach(it=>{
+    if(cats.length >= 20) return;
+    if(it.label.indexOf(q) >= 0 || it.cat.indexOf(q) >= 0) cats.push({type:'cat', ...it});
+  });
+  sugItems = [...shown, ...cats];
+  let html = '';
+  if(matches.length){
+    html += '<div class="sug" style="cursor:default;color:#8a8170;font-size:10.5px;background:#FAF6EC">找到 '+matches.length+' 个县区'+(matches.length>shown.length?'（显示前 '+shown.length+' 个，继续输入可缩小范围）':'')+'</div>';
+    if(matches.length > 8) html += '<div class="sug" data-all="1" style="color:#8a5a20;font-weight:600">展开全部 '+matches.length+' 个匹配县区 →</div>';
+  }
+  if(!sugItems.length && !matches.length){ sugsEl.innerHTML = '<div class="sug" style="cursor:default;color:#9a9180">没有匹配的县区或方言片</div>'; sugsEl.classList.add('on'); return; }
+  html += sugItems.map((it,i)=>{
+    if(it.type==='county') return '<div class="sug" data-i="'+i+'"><i style="background:'+it.color+'"></i>'+escHtml(it.label)+'<em>'+escHtml(it.sub)+'</em></div>';
+    return '<div class="sug" data-i="'+i+'"><i style="background:'+it.color+';border-radius:50%"></i>'+escHtml(it.label)+'<em>'+escHtml(it.sub)+'</em></div>';
+  }).join('');
+  sugsEl.innerHTML = html;
+  sugsEl.classList.add('on');
+});
+sugsEl.addEventListener('click', function(e){
+  const allEl = e.target.closest('.sug[data-all]');
+  if(allEl){
+    showSearchResults(searchInput.value.trim(), lastCountyMatches);
+    searchInput.value=''; closeSugs();
+    return;
+  }
+  const el = e.target.closest('.sug');
+  if(!el || !el.getAttribute('data-i')) return;
+  selectSearchItem(sugItems[+el.getAttribute('data-i')]);
 });
 searchInput.addEventListener('keydown', function(e){
   if(e.key === 'Enter'){
-    const first = sugsEl.querySelector('.sug[data-i]');
-    if(first) first.click();
+    const q = searchInput.value.trim();
+    const exact = lastCountyMatches.find(it=>it.label === q);
+    if(exact){ selectSearchItem(exact); }
+    else if(lastCountyMatches.length > 1 && sugItems.length && sugItems[0].type === 'county'){
+      showSearchResults(q, lastCountyMatches);
+      searchInput.value=''; closeSugs();
+    }else{
+      const first = sugsEl.querySelector('.sug[data-i]');
+      if(first) first.click();
+    }
   }else if(e.key === 'Escape'){ closeSugs(); }
 });
 document.addEventListener('click', function(e){
