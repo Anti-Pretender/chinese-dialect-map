@@ -713,6 +713,28 @@ function updateBadgeScale(){
 }
 
 /* ================= 绘制与状态刷新 ================= */
+// 隐藏县界时，把半透明面色预先叠到地图底色 #F1EBDE 上变成不透明纯色，
+// 再用同色描边封住相邻县之间的抗锯齿缝；纯色描边重叠不会变深，避免出现“假县界”浅线。
+const HIDE_BG_RGB=[241,235,222], HIDE_STROKE_W='1.2';
+const solidFillCache=Object.create(null);
+let solidFillCtx=null;
+function solidOnBg(c,a){
+  const key=c+'|'+a;
+  if(solidFillCache[key]) return solidFillCache[key];
+  let d;
+  if(c.charAt(0)==='#'){
+    const s=c.slice(1);
+    d=[parseInt(s.slice(0,2),16),parseInt(s.slice(2,4),16),parseInt(s.slice(4,6),16)];
+  }else{
+    if(!solidFillCtx) solidFillCtx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+    solidFillCtx.clearRect(0,0,1,1);
+    solidFillCtx.fillStyle='#000'; solidFillCtx.fillStyle=c; solidFillCtx.fillRect(0,0,1,1);
+    const px=solidFillCtx.getImageData(0,0,1,1).data;
+    d=[px[0],px[1],px[2]];
+  }
+  const r=Math.round(d[0]*a+HIDE_BG_RGB[0]*(1-a)), g=Math.round(d[1]*a+HIDE_BG_RGB[1]*(1-a)), b=Math.round(d[2]*a+HIDE_BG_RGB[2]*(1-a));
+  return solidFillCache[key]='rgb('+r+' '+g+' '+b+')';
+}
 function applyColors(){
   const f=state.filter;
   const hideCounty = state.boundaryMode !== 'all';
@@ -723,11 +745,18 @@ function applyColors(){
     const on = !f || (f.type==='cat' && f.mode===state.mode && catKey(r,state.mode)===f.cat);
     const h=hitEls[i];
     const fill = on ? colorOfChain(r[5], state.mode) : '#E6E0D3';
-    h.setAttribute('fill', fill);
     const ev=r[7];
-    const baseOp = ev==='C' ? '0.70' : (ev==='B' ? '0.88' : '0.97');
+    const baseOp = ev==='C' ? 0.70 : (ev==='B' ? 0.88 : 0.97);
     const plural = r[8][0]==='plural';
-    h.setAttribute('fill-opacity', on ? (plural ? (Number(baseOp)*0.80).toFixed(2) : baseOp) : '0.34');
+    const op = on ? (plural ? Number((baseOp*0.80).toFixed(2)) : baseOp) : 0.34;
+    if(hideCounty){
+      const solid=solidOnBg(fill,op)||fill;
+      h.setAttribute('fill', solid);
+      h.setAttribute('fill-opacity', '1');
+    }else{
+      h.setAttribute('fill', fill);
+      h.setAttribute('fill-opacity', op.toFixed(2));
+    }
     const multi = r[6] && r[6].length;
     if(!hideCounty && multi && state.showMixed){
       h.setAttribute('stroke-dasharray', plural ? '2.2 1.6' : '3 2.4');
@@ -740,9 +769,8 @@ function applyColors(){
       h._mix = false;
     }
     if(hideCounty){
-      // 无县界模式：描边用自身填色封住抗锯齿白缝，不显示县界
-      h.setAttribute('stroke', fill);
-      h.setAttribute('stroke-width','0.7');
+      h.setAttribute('stroke', solidOnBg(fill,op)||fill);
+      h.setAttribute('stroke-width', HIDE_STROKE_W);
     }else{
       h.setAttribute('stroke','rgba(38,33,26,.78)');
     }
@@ -789,7 +817,7 @@ function syncBoundaryGeometry(){
 }
 function updateLineWidth(z){
   if(state.boundaryMode !== 'all'){
-    for(let i=0;i<hitEls.length;i++) hitEls[i].setAttribute('stroke-width','0.7');
+    for(let i=0;i<hitEls.length;i++) hitEls[i].setAttribute('stroke-width', HIDE_STROKE_W);
     lastLw = -1;
     return;
   }
