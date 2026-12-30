@@ -1,0 +1,34 @@
+name: apply-round4-hi-boundaries
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/apply-round4.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install shapely
+        run: pip install --quiet shapely
+      - name: Patch page and build boundary files
+        run: |
+          python - <<'PY'
+          import base64,gzip
+          src=gzip.decompress(base64.b64decode(open('.github/r4_patch.b64','rb').read().strip())).decode('utf-8')
+          exec(compile(src,'r4_patch.py','exec'))
+          PY
+      - name: Commit and clean up
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add combined.html 'geo/bound-hi-*.js'
+          git rm -q .github/workflows/apply-round4.yml .github/r4_app.b64 .github/r4_builder.b64 .github/r4_patch.b64
+          git commit -m "Align high-res boundary lines with county fills [skip ci]"
+          git push origin HEAD:main
