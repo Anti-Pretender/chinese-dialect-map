@@ -462,7 +462,6 @@ function mqLoadHiProv(p,code){
 }
 function mqMaybeLoadHi(){
   if(geoTier!==3) return;
-  if(!(vb.w<=3.0)) return;
   const bb=mqProvBBoxes(), x0=vb.x, x1=vb.x+vb.w, y0=vb.y, y1=vb.y+vb.h;
   for(const p in bb){
     const b=bb[p];
@@ -470,6 +469,49 @@ function mqMaybeLoadHi(){
     const code=MQ_HI_CODE[p]; if(code) mqLoadHiProv(p,code);
   }
 }
+/* 省级高精度边界懒加载：与 geo/ccounty-hi-*.js 用同一份县界生成，保证线条和色块完全贴合 */
+const MQ_BOUND_BASE=assetBase()+'geo/bound-hi-';
+const mqBoundProvD=Object.create(null);
+const mqBoundCityD=Object.create(null);
+const mqBoundLoaded=Object.create(null);
+const mqBoundLoading=Object.create(null);
+function mqLoadBoundProv(p,code){
+  if(mqBoundLoading[p]||mqBoundLoaded[p]) return;
+  mqBoundLoading[p]=true;
+  let tries=0;
+  function start(){
+    const sc=document.createElement('script');
+    sc.src=MQ_BOUND_BASE+code+'.js'+(tries?'?r='+tries:'');
+    sc.onload=function(){ mqBoundLoading[p]=false; };
+    sc.onerror=function(){
+      tries++;
+      if(tries<=2) setTimeout(start,700*tries);
+      else mqBoundLoading[p]=false;
+    };
+    document.head.appendChild(sc);
+  }
+  start();
+}
+function mqMaybeLoadBound(){
+  if(geoTier<1) return;
+  const bm=state.boundaryMode;
+  if(bm!=='city'&&bm!=='prov') return;
+  const bb=mqProvBBoxes(), x0=vb.x, x1=vb.x+vb.w, y0=vb.y, y1=vb.y+vb.h;
+  for(const p in bb){
+    const b=bb[p];
+    if(x1<b[0]||x0>b[2]||y1<b[1]||y0>b[3]) continue;
+    const code=MQ_HI_CODE[p]; if(code) mqLoadBoundProv(p,code);
+  }
+}
+window.__MQ_BOUND_PUSH = function(code,payload){
+  const p=MQ_HI_PREFIX[code]||'';
+  if(!p) return;
+  mqBoundProvD[p]=(payload&&payload.prov)?D(payload.prov):'';
+  mqBoundCityD[p]=(payload&&payload.city)?D(payload.city):'';
+  mqBoundLoaded[p]=true;
+  mqBoundLoading[p]=false;
+  syncBoundaryGeometry();
+};
 function setPathD(i, d){
   const h=hitEls[i]; if(!h) return;
   h.setAttribute('d', d);
@@ -709,6 +751,35 @@ function updateSelection(){
   }
 }
 let lastLw = -1;
+let provBaseD = '', cityBaseD = '', boundHiActive = false, lastBoundSig = '';
+function syncBoundaryGeometry(){
+  const bm = state.boundaryMode;
+  const useHi = (geoTier >= 1) && (bm === 'city' || bm === 'prov');
+  let sig = 'base';
+  if(useHi){
+    const ks = [];
+    for(const p in mqBoundLoaded){ if(mqBoundLoaded[p]) ks.push(p); }
+    ks.sort();
+    sig = 'hi|' + bm + '|' + ks.join(',');
+  }
+  if(sig === lastBoundSig) return;
+  lastBoundSig = sig;
+  if(useHi){
+    let pd = '', cd = '';
+    for(const p in mqBoundLoaded){
+      if(!mqBoundLoaded[p]) continue;
+      pd += mqBoundProvD[p] || '';
+      cd += mqBoundCityD[p] || '';
+    }
+    provEl.setAttribute('d', pd);
+    cityEl.setAttribute('d', bm === 'city' ? cd : '');
+    boundHiActive = true;
+  }else if(boundHiActive){
+    provEl.setAttribute('d', provBaseD);
+    cityEl.setAttribute('d', cityBaseD);
+    boundHiActive = false;
+  }
+}
 function updateLineWidth(z){
   if(state.boundaryMode !== 'all'){
     for(let i=0;i<hitEls.length;i++) hitEls[i].setAttribute('stroke-width','0.7');
@@ -730,6 +801,8 @@ function updateDetail(){
   texG.style.display = detail ? '' : 'none';
   if(detail){ updatePatternScale(); updateBadgeScale(); }
   const bm = state.boundaryMode;
+  mqMaybeLoadBound();
+  syncBoundaryGeometry();
   // 边界模式：none=全部隐藏；city=省界+市界；prov=仅省界；all=保留原来的县界+省界外观
   if(cityEl) cityEl.style.opacity = (bm==='city') ? '1' : '0';
   if(provEl){
@@ -742,7 +815,7 @@ function updateDetail(){
     }
   }
   const oop = clamp(1 - (z - 3.0) / 2.0, 0, 1);
-  outlineEl.style.opacity = oop.toFixed(3);
+  outlineEl.style.opacity = (bm==='city' || bm==='prov') ? '0' : oop.toFixed(3);
   updateLineWidth(z);
   refreshBadge();
 }
@@ -1344,8 +1417,11 @@ function buildSvg(){
   patSeq=0; patList.length=0;
   // 国界/海岸轮廓（地图库自带）
   outlineEl.setAttribute('d', D((M.outlineLod && M.outlineLod[0]) || M.outline || ''));
-  if(M.province) provEl.setAttribute('d', D(M.province));
-  if(cityEl) cityEl.setAttribute('d', window.__CITY_BOUNDS__ || '');
+  provBaseD = M.province ? D(M.province) : '';
+  cityBaseD = window.__CITY_BOUNDS__ || '';
+  provEl.setAttribute('d', provBaseD);
+  if(cityEl) cityEl.setAttribute('d', cityBaseD);
+  boundHiActive = false; lastBoundSig = 'base';
   for(let i=0;i<M.cities.length;i++){
     const c=M.cities[i];
     const p=document.createElementNS(NS,'path');
