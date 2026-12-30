@@ -394,6 +394,13 @@ function gFmt(v){let s=(v/1e6).toFixed(6).replace(/0+$/,'').replace(/\.$/,'');
   return s===''||s==='-'?'0':s;}
 function D(d){
   if(!d || d.charAt(0)!=='~') return d || '';
+  // bound-hi-*.js 的市界按市各自输出，多个以 ~ 开头的压缩段首尾拼在一起；
+  // 每段坐标都从 (0,0) 起算，需要分段重置基准点，否则第二段起会把 '~' 当数据吐成乱码细点。
+  if(d.indexOf('~',1)>=0){
+    const segs=d.split('~');let merged='';
+    for(let si=0;si<segs.length;si++){ if(segs[si]) merged+=D('~'+segs[si]); }
+    return merged;
+  }
   const s=d.slice(1);let i=0,out=[],ax=0,ay=0;
   const rd=()=>{const r=gInt(s,i);i=r[1];return gUnz(r[0]);};
   while(i<s.length){
