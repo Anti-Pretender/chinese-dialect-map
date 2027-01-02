@@ -1,0 +1,31 @@
+name: deploy-combined-lazytiers
+
+on:
+  push:
+    paths:
+      - '.github/workflows/deploy-combined-lazytiers.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download updated combined map and lazy geometry files
+        run: |
+          curl -L --fail --retry 5 -o combined.html https://aka.doubaocdn.com/s/6uBnCxV9IT
+          curl -L --fail --retry 5 -o geo_tier1.json https://aka.doubaocdn.com/s/RZ7vc0gTG1
+          curl -L --fail --retry 5 -o geo_tier2.json https://aka.doubaocdn.com/s/SkyOVSpQCy
+          curl -L --fail --retry 5 -o geo_tier3.json https://aka.doubaocdn.com/s/QUvU6NbZh2
+          ls -lh combined.html geo_tier1.json geo_tier2.json geo_tier3.json
+          sha256sum combined.html geo_tier1.json geo_tier2.json geo_tier3.json
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add combined.html geo_tier1.json geo_tier2.json geo_tier3.json
+          git diff --cached --quiet || git commit -m "Lazy-load resolution tiers so combined map opens fast on mobile"
+          git push
