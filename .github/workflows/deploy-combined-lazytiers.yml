@@ -15,11 +15,32 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Download updated combined map and lazy geometry files
+        shell: bash
         run: |
-          curl -L --fail --retry 5 -o combined.html https://aka.doubaocdn.com/s/6uBnCxV9IT
-          curl -L --fail --retry 5 -o geo_tier1.json https://aka.doubaocdn.com/s/RZ7vc0gTG1
-          curl -L --fail --retry 5 -o geo_tier2.json https://aka.doubaocdn.com/s/SkyOVSpQCy
-          curl -L --fail --retry 5 -o geo_tier3.json https://aka.doubaocdn.com/s/QUvU6NbZh2
+          set -u
+          fetch() {
+            local url="$1" out="$2" sha="$3"
+            local ok=0
+            for outer in 1 2 3 4 5; do
+              curl -L --fail --http1.1 --connect-timeout 20 --max-time 180 --retry 25 --retry-all-errors --retry-delay 2 -o "$out" "$url" || true
+              if [ -s "$out" ] && echo "$sha  $out" | sha256sum -c --status; then
+                echo "OK $out (sha verified)"
+                ok=1
+                break
+              fi
+              echo "Retry outer $outer for $out (size $(stat -c%s "$out" 2>/dev/null || echo 0))"
+              rm -f "$out"
+              sleep 3
+            done
+            if [ "$ok" != "1" ]; then
+              echo "FAILED to download or verify $out"
+              return 1
+            fi
+          }
+          fetch https://aka.doubaocdn.com/s/LFpafwnlwd combined.html d4abe35ab6eedc01ece49ed41d53456434ffec2bf205815b89553ef43c4e6f26
+          fetch https://aka.doubaocdn.com/s/RZ7vc0gTG1 geo_tier1.json 906b4157f8cda766cb1cfa94ffbeed9d0cf0fd989448374b375a839018639445
+          fetch https://aka.doubaocdn.com/s/SkyOVSpQCy geo_tier2.json c5ee7cf3b05de7d4a0b38b6a35e14caaf53d90bf0950c133148adfc926fd90ab
+          fetch https://aka.doubaocdn.com/s/QUvU6NbZh2 geo_tier3.json 4a9f8e7e56b36c9d2e9cf44a9fc21a380d871d30caeee56b3e3842c5e92e05b9
           ls -lh combined.html geo_tier1.json geo_tier2.json geo_tier3.json
           sha256sum combined.html geo_tier1.json geo_tier2.json geo_tier3.json
       - name: Commit and push
@@ -27,5 +48,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add combined.html geo_tier1.json geo_tier2.json geo_tier3.json
-          git diff --cached --quiet || git commit -m "Lazy-load resolution tiers so combined map opens fast on mobile"
+          git diff --cached --quiet || git commit -m "Deploy combined map with tiny bottom loading bar and lazy geometry tiers"
           git push
