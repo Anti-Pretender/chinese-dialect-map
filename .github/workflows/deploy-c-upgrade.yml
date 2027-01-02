@@ -1,0 +1,35 @@
+name: deploy-c-upgrade
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy-c-upgrade.yml'
+permissions:
+  contents: write
+concurrency:
+  group: deploy-c-upgrade
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download and verify
+        run: |
+          set -e
+          curl -L --fail --retry 3 --retry-delay 5 -o /tmp/combined.html "https://aka.doubaocdn.com/s/xdDTVW8mF2"
+          test "$(sha256sum /tmp/combined.html | cut -d' ' -f1)" = "f499f24454cc4a94ef169a5355d415b61e014f590143f6de5873d014a7608909"
+          grep -q '"ev":{"A":1981,"B":910,"C":5}' /tmp/combined.html
+          cp /tmp/combined.html combined.html
+      - name: Commit and push if changed
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add combined.html
+          if git diff --cached --quiet; then echo "already up to date"; exit 0; fi
+          git commit -m "Upgrade 675 C counties: 558 B, 112 A, 5 C"
+          git push origin HEAD:main
